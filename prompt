@@ -1,0 +1,423 @@
+PROJECT: DasAutoPrice
+===
+
+Build a production-style full-stack application for tracking car price dynamics.
+
+The project is tutorial-oriented, but the code must be clean, realistic, and maintainable. Avoid toy shortcuts unless explicitly requested. Prefer simple architecture over cleverness.
+
+--------------------------------------------------
+HIGH-LEVEL GOALS
+--------------------------------------------------
+
+Create a monorepo application with:
+
+1. Backend:
+   - FastAPI
+   - SQLModel
+   - SQLite
+   - CSV import/export
+   - simple token-based admin access
+
+2. Frontend:
+   - Vue 3
+   - Vite
+   - TypeScript
+   - Pinia
+   - Tailwind CSS v4 using the modern Vite plugin approach
+   - Chart.js via vue-chartjs
+   - static-build friendly output
+
+3. Architecture goals:
+   - no Nuxt runtime
+   - no SSR
+   - no Node required at runtime after frontend build
+   - but frontend structure must remain Nuxt-compatible for future migration
+
+The final result must be suitable for:
+- local development
+- tutorial walkthrough
+- small real-world deployment
+
+--------------------------------------------------
+MONOREPO STRUCTURE
+--------------------------------------------------
+
+Use this structure:
+
+dasautoprice/
+├─ backend/
+├─ frontend/
+└─ README.md
+
+Generate full file tree first, then full code for every file.
+
+--------------------------------------------------
+BACKEND REQUIREMENTS
+--------------------------------------------------
+
+Stack:
+- FastAPI
+- SQLModel
+- SQLite
+- pydantic-settings
+- python-multipart
+
+Use a clean layered structure such as:
+
+backend/
+├─ app/
+│  ├─ __init__.py
+│  ├─ main.py
+│  ├─ config.py
+│  ├─ db.py
+│  ├─ models.py
+│  ├─ schemas.py
+│  ├─ deps.py
+│  ├─ routers/
+│  │  ├─ __init__.py
+│  │  ├─ public.py
+│  │  └─ admin.py
+│  └─ utils/
+│     └─ csv_tools.py
+├─ requirements.txt
+├─ .env.example
+└─ README.md
+
+### Data model
+
+Define a `CarPrice` SQLModel table with:
+
+- id: int | None, primary key
+- brand: str, indexed
+- model: str, indexed
+- year: int, indexed
+- price: float
+- recorded_at: date, default today, indexed
+
+Also add a composite index optimized for the main query pattern:
+- brand
+- model
+- year
+- recorded_at
+
+### Backend architecture rules
+
+- Use `get_session` dependency
+- Separate public and admin routers
+- Use `lifespan` instead of deprecated `@app.on_event`
+- Ensure models are imported before `SQLModel.metadata.create_all(engine)` so tables are actually registered
+- Use CORS for:
+  - http://localhost:5173
+  - http://localhost:3000
+- Read config from `.env`
+- Include safe fallback defaults for tutorial/dev use
+- Keep standalone scripts self-sufficient if they touch DB
+- Add brief comments only where they help understanding
+
+### Endpoints
+
+Public:
+
+1. `GET /health`
+   - returns `{ "status": "ok" }`
+
+2. `GET /api/cars/metadata`
+   - return nested metadata for selectors
+   - exact shape:
+     {
+       "BMW": {
+         "320i": [2019, 2020]
+       }
+     }
+   - sorted output where practical
+
+3. `GET /api/prices/{brand}/{model}/{year}`
+   - return sorted price history by `recorded_at ASC`
+   - response shape:
+     [
+       { "recorded_at": "2026-01-10", "price": 24500.0 }
+     ]
+
+Admin:
+
+Protect all admin routes using:
+- `X-Admin-Token` header
+- token value loaded from env
+- simple comparison is enough for this project
+
+4. `POST /api/admin/import`
+   - accept CSV upload
+   - required columns:
+     - brand
+     - model
+     - year
+     - price
+     - recorded_at
+   - parse robustly
+   - convert types explicitly at boundary
+   - skip exact duplicate rows
+   - return:
+     - inserted
+     - skipped
+     - errors: list[str]
+
+5. `GET /api/admin/export`
+   - export all records as CSV
+   - return `StreamingResponse`
+   - deterministic ordering:
+     brand, model, year, recorded_at
+   - include CSV header row
+
+### Backend code quality requirements
+
+- Use explicit normalization at ORM/data boundaries where it improves typing clarity
+- Keep route handlers small
+- Push CSV logic into utility module
+- Prefer plain readable code over dense magic
+- Use SQLModel idiomatically, but avoid depending on fragile inference when explicit conversion is clearer
+- No Alembic required in v1, but structure code so migrations could be added later
+- `create_all()` on startup is acceptable, but code comments should make clear it is not a migration system
+
+--------------------------------------------------
+FRONTEND REQUIREMENTS
+--------------------------------------------------
+
+Stack:
+- Vue 3
+- Vite
+- TypeScript
+- Pinia
+- Tailwind CSS v4
+- @tailwindcss/vite
+- Chart.js
+- vue-chartjs
+
+### Frontend structure
+
+Use a Nuxt-compatible organization mindset even though this is Vite:
+
+frontend/
+├─ components/
+├─ composables/
+├─ pages/
+├─ stores/
+├─ src/
+│  ├─ api/
+│  │  └─ services.ts
+│  ├─ chart.ts
+│  ├─ ui.ts
+│  ├─ App.vue
+│  ├─ main.ts
+│  └─ style.css
+├─ index.html
+├─ package.json
+├─ tsconfig.json
+├─ vite.config.ts
+└─ .env
+
+### Frontend architecture rules
+
+- Use Composition API with `<script setup>`
+- Keep API calls only in `src/api/services.ts`
+- Keep shared UI class tokens in `src/ui.ts`
+- Use Pinia for app data state
+- Use a composable for admin token auth state
+- Use localStorage only in browser code
+- No direct fetch logic inside presentational components
+- No router required in v1; a simple internal view switch is acceptable
+- Structure code so migration to vue-router or Nuxt pages later is easy
+
+### Tailwind v4 requirements
+
+Use modern Tailwind v4 + Vite plugin style:
+- install `tailwindcss` and `@tailwindcss/vite`
+- configure Tailwind through `vite.config.ts`
+- import Tailwind in CSS via:
+  `@import "tailwindcss";`
+
+Do NOT use old v3 setup:
+- no `tailwind.config.js`
+- no `postcss.config.js`
+- no `npx tailwindcss init -p`
+
+Important:
+- In Tailwind v4, do NOT compose custom classes via `@apply`
+- Do NOT create `.btn` and then `@apply btn ...`
+- Instead:
+  - keep design tokens and shared primitives in CSS variables and small CSS classes
+  - keep reusable button class strings in `src/ui.ts`
+  - use those class strings in Vue templates
+
+### Frontend UI requirements
+
+Main view:
+- app title
+- simple navigation between Home and Admin views
+- 3 dependent selectors:
+  - Brand
+  - Model
+  - Year
+- chart section below selectors
+
+Selector behavior:
+- Brand options loaded from API metadata
+- Model options filtered by selected brand
+- Year options filtered by selected brand + model
+- reset dependent selections when upper selection changes
+
+Chart behavior:
+- line chart using Chart.js
+- x-axis = `recorded_at`
+- y-axis = `price`
+- load data only when all 3 selections are made
+- show friendly empty/loading states
+
+Admin view:
+- simple token login form
+- token stored in localStorage
+- logout support
+- after login:
+  - CSV upload form
+  - Download CSV button
+  - import result summary
+
+CSV UI behavior:
+- select file
+- upload file
+- show inserted/skipped/errors
+- allow CSV export download using `X-Admin-Token`
+
+### Frontend state management
+
+Use Pinia store for:
+- metadata
+- selectedBrand
+- selectedModel
+- selectedYear
+- chartData
+- loadingMetadata
+- loadingChart
+- errorMessage
+
+Use a closure-based composable for admin auth, where:
+- module-level `ref` stores token
+- returned functions expose:
+  - loadFromStorage
+  - login
+  - logout
+- computed `isLoggedIn` indicates current state
+
+### Frontend styling system
+
+Use:
+1. `src/style.css` for:
+   - Tailwind import
+   - CSS variables (colors, radius, etc.)
+   - small semantic helpers like:
+     - `.container-page`
+     - `.card`
+     - `.input`
+     - `.label`
+     - `.text-muted`
+     - `.text-danger`
+
+2. `src/ui.ts` for reusable class strings like:
+   - `buttonPrimary`
+   - `buttonSecondary`
+   - `buttonGhost`
+
+Do not misuse `@apply` with custom classes.
+
+--------------------------------------------------
+ENVIRONMENT / CONFIG
+--------------------------------------------------
+
+Backend `.env.example`:
+- ADMIN_TOKEN=change-me
+- DATABASE_URL=sqlite:///./cars.db
+- CORS_ORIGINS=http://localhost:5173,http://localhost:3000
+
+Frontend `.env`:
+- VITE_API_BASE=http://localhost:8000
+
+--------------------------------------------------
+OUTPUT REQUIREMENTS
+--------------------------------------------------
+
+The response must include:
+
+1. full monorepo file tree
+2. full code for every file
+3. short explanation for each major layer:
+   - backend config/db/models/routers/utils
+   - frontend api/store/components/composables/ui/style
+4. sample CSV file for testing
+5. run instructions
+6. build instructions
+7. brief section of common mistakes / troubleshooting
+
+--------------------------------------------------
+NON-FUNCTIONAL REQUIREMENTS
+--------------------------------------------------
+
+- tutorial-friendly but not toy-like
+- production-style naming
+- no overengineering
+- no unnecessary abstractions
+- no fake enterprise layering
+- no SSR
+- no Docker unless explicitly requested
+- code should be copy-paste runnable with minimal changes
+- prefer clarity over brevity
+- comments should explain intent, not restate obvious syntax
+
+--------------------------------------------------
+IMPLEMENTATION QUALITY BAR
+--------------------------------------------------
+
+Write the code like a senior engineer building a clean v1 for a real small product.
+
+Priorities:
+1. correctness
+2. readability
+3. maintainability
+4. realistic structure
+5. tutorial usefulness
+
+When there is a tradeoff, prefer:
+- explicit normalization over magical inference
+- small cohesive modules over giant files
+- simple flows over framework tricks
+- modern supported APIs over deprecated ones
+
+Now generate:
+- file tree
+- all code files
+- explanations
+- sample CSV
+- startup instructions
+
+
+
+==========================================
+ADDITIONAL INFO
+==========================================
+Important:
+Do not give partial snippets or pseudo-code.
+Generate complete, copy-paste-ready files.
+Assume the user will build the project directly from your answer.
+Best way to use it
+
+Use this prompt when you want:
+	full regeneration
+	consistency after many experiments
+	a “reset to clean architecture” point
+
+Use a smaller follow-up prompt for focused changes, for example:
+	Now refine only the frontend.
+	Keep backend unchanged.
+	Improve component structure and make the admin UI cleaner without changing API contracts.
+
+If you want, I can also produce a second production-grade prompt specifically for tutorial workbook mode, where the output is forced into numbered stages with tests after each stage.
+
+

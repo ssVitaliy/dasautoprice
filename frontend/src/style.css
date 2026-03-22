@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+:root {
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+
+  --color-bg: oklch(98.4% 0.003 247.858);
+  --color-fg: oklch(20.8% 0.042 265.755);
+
+  --color-surface: oklch(100% 0 0);
+  --color-border: oklch(92.9% 0.013 255.508);
+
+  --color-muted: oklch(55.4% 0.046 257.417);
+  --color-primary: oklch(20.8% 0.042 265.755);
+  --color-primary-hover: oklch(27.9% 0.041 260.031);
+
+  --color-secondary: oklch(92.9% 0.013 255.508);
+  --color-secondary-hover: oklch(86.9% 0.022 252.894);
+
+  --color-danger: oklch(57.7% 0.245 27.325);
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
+
+.container-page {
+  @apply mx-auto max-w-6xl px-4 py-8;
+}
+
+.card {
+  @apply border bg-white p-6 shadow-sm;
+  border-color: var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.input {
+  @apply block w-full border bg-white px-3 py-2 shadow-sm;
+  border-color: var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.label {
+  @apply mb-2 block text-sm font-medium;
+  color: var(--color-fg);
+}
+
+.text-muted {
+  color: var(--color-muted);
+}
+
+.text-danger {
+  color: var(--color-danger);
+}
